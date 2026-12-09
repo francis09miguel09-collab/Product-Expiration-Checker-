@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Product Expiration Monitor</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Expiration Monitor</h1>
+      <p class="subtitle">Live shop inventory &amp; shelf-life tracker</p>
+    </div>
+    <span id="syncStatus" class="badge badge-sync">Connecting...</span>
+  </header>
+
+  <main class="container">
+    <!-- Summary Cards -->
+    <section class="stats-grid">
+      <div class="stat-card stat-expired">
+        <span class="stat-label">Expired</span>
+        <strong id="countExpired">0</strong>
+      </div>
+      <div class="stat-card stat-soon">
+        <span class="stat-label">Expiring Soon (&le;7d)</span>
+        <strong id="countSoon">0</strong>
+      </div>
+      <div class="stat-card stat-good">
+        <span class="stat-label">Good Stock</span>
+        <strong id="countGood">0</strong>
+      </div>
+    </section>
+
+    <!-- Add Product Form -->
+    <section class="card">
+      <h2>Add Product</h2>
+      <form id="productForm" class="form-grid">
+        <input type="text" id="prodName" placeholder="Product Name (e.g. Fresh Milk 1L)" required />
+        <input type="text" id="prodBatch" placeholder="Batch / SKU (Optional)" />
+        <input type="number" id="prodQty" placeholder="Quantity" min="1" value="1" required />
+        <div class="date-field">
+          <label for="prodExpiry">Expiration Date</label>
+          <input type="date" id="prodExpiry" required />
+        </div>
+        <button type="submit" class="btn-primary">Save Product</button>
+      </form>
+    </section>
+
+    <!-- Search & Filter Controls -->
+    <section class="controls">
+      <input type="search" id="searchInput" placeholder="Search product name or batch..." />
+      <div class="filter-tabs">
+        <button class="tab active" data-filter="all">All</button>
+        <button class="tab" data-filter="expired">Expired</button>
+        <button class="tab" data-filter="soon">Expiring Soon</button>
+        <button class="tab" data-filter="good">Good</button>
+      </div>
+    </section>
+
+    <!-- Product List -->
+    <section id="productList" class="product-list">
+      <p class="empty-msg">Loading products from database...</p>
+    </section>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
