@@ -1,5 +1,12 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import {
+  getAuth,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signOut
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+import {
   getFirestore,
   collection,
   addDoc,
@@ -11,37 +18,133 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
-// 1. PASTE YOUR OWN FIREBASE CONFIG OBJECT HERE
 const firebaseConfig = {
-  apiKey: "PASTE_YOUR_API_KEY",
-  authDomain: "PASTE_YOUR_PROJECT_ID.firebaseapp.com",
-  projectId: "PASTE_YOUR_PROJECT_ID",
-  storageBucket: "PASTE_YOUR_PROJECT_ID.firebasestorage.app",
-  messagingSenderId: "PASTE_YOUR_SENDER_ID",
-  appId: "PASTE_YOUR_APP_ID"
+    apiKey: "AIzaSyAB1tnYbWHVr2YbMxGFe6FhfIkgoZkkGqE",
+    authDomain: "product-expiration-checker.firebaseapp.com",
+    databaseURL: "https://product-expiration-checker-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "product-expiration-checker",
+    storageBucket: "product-expiration-checker.firebasestorage.app",
+    messagingSenderId: "833147082653",
+    appId: "1:833147082653:web:4088dc5a0f091bf9bbc174",
+  
 };
 
-// Initialize Firebase & Firestore
 const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
 const db = getFirestore(app);
-const productsRef = collection(db, "products");
 
-// DOM Elements
+const authSection = document.getElementById("authSection");
+const appSection = document.getElementById("appSection");
+const authForm = document.getElementById("authForm");
+const authTitle = document.getElementById("authTitle");
+const authSubtitle = document.getElementById("authSubtitle");
+const authSubmitBtn = document.getElementById("authSubmitBtn");
+const toggleAuthModeBtn = document.getElementById("toggleAuthMode");
+const authSwitchText = document.getElementById("authSwitchText");
+const authError = document.getElementById("authError");
+const logoutBtn = document.getElementById("logoutBtn");
+const userEmailDisplay = document.getElementById("userEmailDisplay");
+
 const form = document.getElementById("productForm");
 const productList = document.getElementById("productList");
 const searchInput = document.getElementById("searchInput");
 const syncStatus = document.getElementById("syncStatus");
 const tabs = document.querySelectorAll(".tab");
 
+let isRegisterMode = false;
 let allProducts = [];
 let activeFilter = "all";
+let unsubscribeProducts = null;
+let currentUserId = null;
 
-// Register Service Worker for PWA install support
+function getUserProductsRef(uid) {
+  return collection(db, "users", uid, "products");
+}
+
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(console.error);
 }
 
-// Helper: Calculate days left & status category
+toggleAuthModeBtn.addEventListener("click", () => {
+  isRegisterMode = !isRegisterMode;
+  authError.classList.add("hidden");
+
+  if (isRegisterMode) {
+    authTitle.textContent = "Create Account";
+    authSubtitle.textContent = "Create an account to keep your own private product list.";
+    authSubmitBtn.textContent = "Create Account";
+    authSwitchText.textContent = "Already have an account?";
+    toggleAuthModeBtn.textContent = "Sign In";
+  } else {
+    authTitle.textContent = "Account Sign In";
+    authSubtitle.textContent = "Sign in to access your own private product expiration list.";
+    authSubmitBtn.textContent = "Sign In";
+    authSwitchText.textContent = "Need an account?";
+    toggleAuthModeBtn.textContent = "Create Account";
+  }
+});
+
+authForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  authError.classList.add("hidden");
+
+  const email = document.getElementById("authEmail").value.trim();
+  const password = document.getElementById("authPassword").value;
+
+  try {
+    if (isRegisterMode) {
+      await createUserWithEmailAndPassword(auth, email, password);
+    } else {
+      await signInWithEmailAndPassword(auth, email, password);
+    }
+    authForm.reset();
+  } catch (err) {
+    authError.textContent = formatAuthError(err.code);
+    authError.classList.remove("hidden");
+  }
+});
+
+logoutBtn.addEventListener("click", () => signOut(auth));
+
+onAuthStateChanged(auth, (user) => {
+  if (unsubscribeProducts) {
+    unsubscribeProducts();
+    unsubscribeProducts = null;
+  }
+
+  if (user) {
+    currentUserId = user.uid;
+    authSection.classList.add("hidden");
+    appSection.classList.remove("hidden");
+    logoutBtn.classList.remove("hidden");
+    userEmailDisplay.textContent = user.email;
+    syncStatus.textContent = "Connecting...";
+    startProductListener(user.uid);
+  } else {
+    currentUserId = null;
+    allProducts = [];
+    authSection.classList.remove("hidden");
+    appSection.classList.add("hidden");
+    logoutBtn.classList.add("hidden");
+    syncStatus.textContent = "Signed Out";
+  }
+});
+
+function formatAuthError(code) {
+  switch (code) {
+    case "auth/invalid-credential":
+    case "auth/wrong-password":
+    case "auth/user-not-found":
+      return "Incorrect email or password.";
+    case "auth/email-already-in-use":
+      return "That email is already registered. Try signing in instead.";
+    case "auth/weak-password":
+      return "Password must be at least 6 characters.";
+    default:
+      return "Authentication failed (" + code + "). Check Firebase Auth settings.";
+  }
+}
+
 function getExpiryDetails(expiryDateStr) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -77,9 +180,10 @@ function getExpiryDetails(expiryDateStr) {
   };
 }
 
-// Add new product to Firestore
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (!currentUserId) return;
+
   const name = document.getElementById("prodName").value.trim();
   const batch = document.getElementById("prodBatch").value.trim();
   const qty = Number(document.getElementById("prodQty").value);
@@ -88,7 +192,7 @@ form.addEventListener("submit", async (e) => {
   if (!name || !expiryDate) return;
 
   try {
-    await addDoc(productsRef, {
+    await addDoc(getUserProductsRef(currentUserId), {
       name,
       batch: batch || "N/A",
       qty,
@@ -102,22 +206,22 @@ form.addEventListener("submit", async (e) => {
   }
 });
 
-// Real-time listener (updates across Android & Desktop instantly)
-const q = query(productsRef, orderBy("expiryDate", "asc"));
-onSnapshot(
-  q,
-  (snapshot) => {
-    syncStatus.textContent = "Live Synced";
-    allProducts = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-    render();
-  },
-  (error) => {
-    syncStatus.textContent = "Sync Error";
-    console.error(error);
-  }
-);
+function startProductListener(uid) {
+  const q = query(getUserProductsRef(uid), orderBy("expiryDate", "asc"));
+  unsubscribeProducts = onSnapshot(
+    q,
+    (snapshot) => {
+      syncStatus.textContent = "Live Synced";
+      allProducts = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      render();
+    },
+    (error) => {
+      syncStatus.textContent = "Sync Error";
+      console.error(error);
+    }
+  );
+}
 
-// Render list & counters
 function render() {
   const term = searchInput.value.toLowerCase().trim();
   let expiredCount = 0;
@@ -145,7 +249,7 @@ function render() {
   });
 
   if (filtered.length === 0) {
-    productList.innerHTML = `<p class="empty-msg">No matching products found.</p>`;
+    productList.innerHTML = `<p class="empty-msg">No products in your private list yet.</p>`;
     return;
   }
 
@@ -165,16 +269,14 @@ function render() {
     .join("");
 }
 
-// Delete handler
 productList.addEventListener("click", async (e) => {
-  if (!e.target.classList.contains("btn-delete")) return;
+  if (!e.target.classList.contains("btn-delete") || !currentUserId) return;
   const id = e.target.dataset.id;
-  if (confirm("Remove this product from the monitor?")) {
-    await deleteDoc(doc(db, "products", id));
+  if (confirm("Remove this product from your list?")) {
+    await deleteDoc(doc(db, "users", currentUserId, "products", id));
   }
 });
 
-// Filter tabs & search events
 tabs.forEach((tab) => {
   tab.addEventListener("click", () => {
     tabs.forEach((t) => t.classList.remove("active"));

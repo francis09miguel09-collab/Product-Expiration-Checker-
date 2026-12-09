@@ -12,12 +12,40 @@
   <header class="topbar">
     <div>
       <h1>Expiration Monitor</h1>
-      <p class="subtitle">Live shop inventory &amp; shelf-life tracker</p>
+      <p class="subtitle">Personal shelf-life &amp; expiration tracker</p>
     </div>
-    <span id="syncStatus" class="badge badge-sync">Connecting...</span>
+    <div class="topbar-actions">
+      <span id="syncStatus" class="badge badge-sync">Signed Out</span>
+      <button id="logoutBtn" class="btn-logout hidden" type="button">Log Out</button>
+    </div>
   </header>
 
-  <main class="container">
+  <!-- LOGIN / REGISTER VIEW -->
+  <main id="authSection" class="container auth-container">
+    <section class="card auth-card">
+      <h2 id="authTitle">Account Sign In</h2>
+      <p id="authSubtitle" class="auth-desc">Sign in to access your own private product expiration list.</p>
+
+      <form id="authForm" class="auth-form">
+        <input type="email" id="authEmail" placeholder="Email address" required />
+        <input type="password" id="authPassword" placeholder="Password (min. 6 characters)" minlength="6" required />
+        <p id="authError" class="error-text hidden"></p>
+        <button type="submit" id="authSubmitBtn" class="btn-primary">Sign In</button>
+      </form>
+
+      <p class="auth-switch">
+        <span id="authSwitchText">Need an account?</span>
+        <button type="button" id="toggleAuthMode" class="link-btn">Create Account</button>
+      </p>
+    </section>
+  </main>
+
+  <!-- MAIN DASHBOARD VIEW (HIDDEN UNTIL LOGGED IN) -->
+  <main id="appSection" class="container hidden">
+    <div class="user-bar">
+      <span>Private inventory for <strong id="userEmailDisplay"></strong></span>
+    </div>
+
     <!-- Summary Cards -->
     <section class="stats-grid">
       <div class="stat-card stat-expired">
@@ -62,7 +90,7 @@
 
     <!-- Product List -->
     <section id="productList" class="product-list">
-      <p class="empty-msg">Loading products from database...</p>
+      <p class="empty-msg">Loading your products...</p>
     </section>
   </main>
 
